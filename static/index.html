@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Resume & Job Matcher</title>
+    <link rel="stylesheet" href="style.css">
+    <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;600;800&family=Roboto+Mono:wght@400;700&display=swap" rel="stylesheet">
+</head>
+
+<body>
+    <div class="container">
+        <!-- Header -->
+        <header>
+            <h1>Resume Analyzer <span>&</span> Advanced Job Matcher</h1>
+            <p>Upload a resume and the system will automatically infer your best job title, dynamically scrape live
+                jobs, run Bayesian Inference for likelihood, and identify exact skill gaps.</p>
+        </header>
+
+        <!-- Main Upload Form -->
+        <main class="card">
+            <form id="uploadForm">
+                <div class="form-group file-drop-area" id="fileDropArea">
+                    <span class="file-msg">Drag & Drop Resume (PDF or TXT) or Click</span>
+                    <input type="file" id="resume" name="resume" accept=".pdf, .txt" required>
+                </div>
+
+                <button type="submit" id="submitBtn">Analyze & Find Live Jobs</button>
+            </form>
+
+            <div id="loading" class="hidden">
+                <div class="spinner"></div>
+                <p>Scraping Jobs & Propagating Bayesian Probabilities...</p>
+            </div>
+        </main>
+
+        <!-- Results Section -->
+        <section id="resultSection" class="hidden">
+            <div class="card">
+                <h2>Base Extracted Features</h2>
+                <ul id="baseFeatures" class="features-list"></ul>
+            </div>
+
+            <h2 class="section-title">🌟 Recommended Jobs 🌟</h2>
+            <div id="jobsContainer">
+                <!-- Job Cards populated by JS -->
+            </div>
+        </section>
+    </div>
+
+    <script>
+        const fileInput = document.getElementById('resume');
+        const fileMsg = document.querySelector('.file-msg');
+        fileInput.addEventListener('change', () => {
+            if (fileInput.files.length > 0) {
+                fileMsg.textContent = fileInput.files[0].name;
+            }
+        });
+
+        document.getElementById('uploadForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+
+            const btn = document.getElementById('submitBtn');
+            const loading = document.getElementById('loading');
+            const resultSection = document.getElementById('resultSection');
+
+            btn.disabled = true;
+            loading.classList.remove('hidden');
+            resultSection.classList.add('hidden');
+
+            const formData = new FormData(e.target);
+
+            try {
+                const response = await fetch('/upload_resume', {
+                    method: 'POST',
+                    body: formData
+                });
+
+                const data = await response.json();
+
+                if (response.ok) {
+                    displayResults(data);
+                } else {
+                    alert('Error: ' + data.error);
+                }
+            } catch (err) {
+                alert('Request failed: ' + err.message);
+            } finally {
+                btn.disabled = false;
+                loading.classList.add('hidden');
+            }
+        });
+
+        let currentCarouselIndex = 0;
+        let totalCarouselSlides = 0;
+
+        function displayResults(data) {
+            document.getElementById('resultSection').classList.remove('hidden');
+
+            // Render Base Features
+            const baseFeatures = document.getElementById('baseFeatures');
+            baseFeatures.innerHTML = '';
+            for (const [key, value] of Object.entries(data.base_features)) {
+                if (key === "missing_skills") continue;
+                const li = document.createElement('li');
+                li.innerHTML = `<strong>${key.replace('_', ' ')}:</strong> <span>${value}</span>`;
+                baseFeatures.appendChild(li);
+            }
+
+            // Render Jobs Container
+            const jobsContainer = document.getElementById('jobsContainer');
+            jobsContainer.innerHTML = '';
+
+            if (data.no_strong_matches || !data.jobs || data.jobs.length === 0) {
+                jobsContainer.innerHTML = '<div class="alert alert-warning">No strong matches found. Your skills and profile resulted in matches below minimum threshold. Try improving your skills or modifying your target role.</div>';
+                return;
+            }
+
+            // Create Carousel Structure
+            const wrapper = document.createElement('div');
+            wrapper.className = 'carousel-wrapper';
+
+            const prevBtn = document.createElement('button');
+            prevBtn.className = 'carousel-btn prev-btn';
+            prevBtn.innerHTML = '❮';
+            prevBtn.type = 'button';
+
+            const nextBtn = document.createElement('button');
+            nextBtn.className = 'carousel-btn next-btn';
+            nextBtn.innerHTML = '❯';
+            nextBtn.type = 'button';
+
+            const innerWrapper = document.createElement('div');
+            innerWrapper.className = 'carousel-inner';
+
+            const track = document.createElement('div');
+            track.className = 'carousel-track';
+            track.id = 'carouselTrack';
+
+            innerWrapper.appendChild(track);
+
+            const indicators = document.createElement('div');
+            indicators.className = 'carousel-indicators';
+            indicators.id = 'carouselIndicators';
+
+            wrapper.appendChild(prevBtn);
+            wrapper.appendChild(innerWrapper);
+            wrapper.appendChild(nextBtn);
+            wrapper.appendChild(indicators);
+            jobsContainer.appendChild(wrapper);
+
+            totalCarouselSlides = data.jobs.length;
+            currentCarouselIndex = 0;
+
+            data.jobs.forEach((job, index) => {
+                const card = document.createElement('div');
+                card.className = 'job-card card carousel-slide';
+
+                let missingHtml = '';
+                if (job.missing_skills.length > 0) {
+                    missingHtml = `<div class="gap-analysis">
+                        <strong>MISSING SKILLS [GAP ANALYSIS]:</strong>
+                        <div class="tags">${job.missing_skills.map(s => `<span class="tag tag-danger">ERROR: ${s}</span>`).join('')}</div>
+                    </div>`;
+                } else {
+                    missingHtml = `<div class="gap-analysis">
+                        <strong>MISSING SKILLS [GAP ANALYSIS]:</strong>
+                        <div class="tags"><span class="tag tag-success">[█████████] PERFECT MATCH</span></div>
+                    </div>`;
+                }
+
+                // Truncate Description
+                let desc = job.description || "";
+                if (desc.length > 150) {
+                    desc = desc.substring(0, 150) + "...";
+                }
+
+                card.innerHTML = `
+                    <div class="job-header">
+                        <div>
+                            <h3 class="job-title">${job.title}</h3>
+                            <div class="job-company">${job.company} <span class="job-location">📍 ${job.location || 'Remote'}</span></div>
+                        </div>
+                        <div class="job-actions">
+                            <div class="job-score">
+                                <div class="score-value">${job.match_score}%</div>
+                                <div class="badge ${job.best_fit_category.toLowerCase()}">${job.best_fit_category} Fit</div>
+                            </div>
+                            <a href="${job.url}" target="_blank" class="btn-open-job">Open Job ↗</a>
+                        </div>
+                    </div>
+                    <p class="job-desc">${desc}</p>
+                    <div class="required-skills">
+                        <strong>Required Skills:</strong>
+                        <div class="tags">${job.required_skills.map(s => `<span class="tag">${s}</span>`).join('')}</div>
+                    </div>
+                    ${missingHtml}
+                `;
+                track.appendChild(card);
+
+                const dot = document.createElement('span');
+                dot.className = 'carousel-dot' + (index === 0 ? ' active' : '');
+                dot.addEventListener('click', () => goToSlide(index));
+                indicators.appendChild(dot);
+            });
+
+            // Clean up any old event listeners
+            if (window.handleKeyDown) {
+                document.removeEventListener('keydown', window.handleKeyDown);
+            }
+
+            // Keyboard navigation
+            window.handleKeyDown = (e) => {
+                if (e.key === 'ArrowRight') nextSlide();
+                else if (e.key === 'ArrowLeft') prevSlide();
+            };
+            document.addEventListener('keydown', window.handleKeyDown);
+
+            // Button navigation
+            prevBtn.addEventListener('click', prevSlide);
+            nextBtn.addEventListener('click', nextSlide);
+
+            // Swipe logic
+            let touchstartX = 0;
+            let touchendX = 0;
+            track.addEventListener('touchstart', e => {
+                touchstartX = e.changedTouches[0].screenX;
+            });
+            track.addEventListener('touchend', e => {
+                touchendX = e.changedTouches[0].screenX;
+                if (touchendX < touchstartX - 40) nextSlide();
+                if (touchendX > touchstartX + 40) prevSlide();
+            });
+
+            updateCarouselView();
+        }
+
+        function goToSlide(index) {
+            currentCarouselIndex = index;
+            updateCarouselView();
+        }
+
+        function nextSlide() {
+            currentCarouselIndex = (currentCarouselIndex + 1) % totalCarouselSlides;
+            updateCarouselView();
+        }
+
+        function prevSlide() {
+            currentCarouselIndex = (currentCarouselIndex - 1 + totalCarouselSlides) % totalCarouselSlides;
+            updateCarouselView();
+        }
+
+        function updateCarouselView() {
+            const track = document.getElementById('carouselTrack');
+            if (!track) return;
+            track.style.transform = `translateX(-${currentCarouselIndex * 100}%)`;
+            
+            const dots = document.querySelectorAll('.carousel-dot');
+            dots.forEach((dot, index) => {
+                dot.classList.toggle('active', index === currentCarouselIndex);
+            });
+        }
+    </script>
+</body>
+
+</html>
