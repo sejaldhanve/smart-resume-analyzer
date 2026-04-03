@@ -10,8 +10,24 @@
 </head>
 
 <body>
-    <div class="container">
-        <!-- Header -->
+    <div class="container" style="max-width: 1400px;">
+        <div class="dashboard-wrap" style="display: grid; grid-template-columns: 340px 1fr; gap: 30px; align-items: start; margin-top: 20px;">
+            
+            <!-- PERMANENT LEFT SIDEBAR -->
+            <aside class="dashboard-sidebar" style="position: sticky; top: 20px;">
+                <!-- Telemetry Root Box -->
+                <div class="card" style="padding: 1.5rem; margin-bottom: 20px; background: #e0e7ff;">
+                    <div class="logo" style="font-size: 1.2rem; font-weight: 800; margin-bottom: 20px; text-align: center;">[ <span>RESUME</span> ANALYZER ]</div>
+                    <button onclick="openCloudHistory()" style="width: 100%; padding: 12px; border: 3px solid black; background: #60a5fa; color: white; font-weight: bold; cursor: pointer; box-shadow: 4px 4px 0px rgba(0,0,0,1); transition: transform 0.1s;">☁️ CLOUD HISTORY</button>
+                </div>
+                
+                <!-- Dynamic Elements Injected Here -->
+                <div id="githubTelemetry"></div>
+                <div id="baseFeaturesTelemetry"></div>
+            </aside>
+            
+            <!-- MAIN CONTENT FEED -->
+            <main class="dashboard-main">
         <header>
             <h1>Resume Analyzer <span>&</span> Advanced Job Matcher</h1>
             <p>Upload a resume and the system will automatically infer your best job title, dynamically scrape live
@@ -21,12 +37,15 @@
         <!-- Main Upload Form -->
         <main class="card">
             <form id="uploadForm">
-                <div class="form-group file-drop-area" id="fileDropArea">
-                    <span class="file-msg">Drag & Drop Resume (PDF or TXT) or Click</span>
-                    <input type="file" id="resume" name="resume" accept=".pdf, .txt" required>
+                <div class="file-drop-area" id="dropZone">
+                <input type="file" id="resume" accept=".pdf, .txt" />
+                <div class="file-msg">
+                    <p>Drag & Drop your Resume here or click to browse</p>
+                    <p style="font-size: 0.8rem; color: #666;">(PDF or TXT formats only, Max 5MB)</p>
                 </div>
-
-                <button type="submit" id="submitBtn">Analyze & Find Live Jobs</button>
+            </div>
+            
+            <input type="text" id="githubUsernameInput" placeholder="🐙 GitHub Username (Optional Algorithm Verification)" style="width: 100%; border: 3px solid black; padding: 12px; margin-top: 15px; font-weight: bold; box-sizing: border-box; font-family: 'Space Grotesk', sans-serif;">     <button type="submit" id="submitBtn">Analyze & Find Live Jobs</button>
             </form>
 
             <div id="loading" class="hidden">
@@ -37,18 +56,63 @@
 
         <!-- Results Section -->
         <section id="resultSection" class="hidden">
-            <div class="card">
-                <h2>Base Extracted Features</h2>
-                <ul id="baseFeatures" class="features-list"></ul>
-            </div>
-
             <h2 class="section-title">🌟 Recommended Jobs 🌟</h2>
             <div id="jobsContainer">
                 <!-- Job Cards populated by JS -->
             </div>
         </section>
+
+        </main> <!-- End dashboard-main -->
+        </div> <!-- End dashboard-wrap -->
+
+        <!-- PGM Cover Letter Modal -->
+        <div id="coverLetterModal" class="modal hidden">
+            <div class="modal-content card">
+                <span class="close" onclick="closeModal()">&times;</span>
+                <h2 style="margin-top: 0; margin-bottom: 20px;">Generative PGM Cover Letter</h2>
+                
+                <div class="modal-layout" id="modalLayoutDiv">
+                    <div id="coverLetterBody">
+                        <div class="spinner"></div><p>Querying PGM Decision Network & Generating Logic Rules...</p>
+                    </div>
+                </div>
+                
+                <div class="modal-actions hidden" id="modalActionsGroup" style="margin-top: 20px; display: flex; gap: 10px;">
+                    <button type="button" onclick="copyLetter()">Copy Text</button>
+                    <button type="button" onclick="downloadLetter()">Download .txt</button>
+                    <button type="button" onclick="playLetterAudio()" id="btnPlayAudio" style="background:var(--warning);color:black;">🔊 Listen (AWS Polly)</button>
+                    <button type="button" onclick="closeModal()" style="background:var(--card-bg); color:black;">Close</button>
+                </div>
+                <!-- SES AWS Component -->
+                <div class="hidden" id="sesFormGroup" style="margin-top: 15px; display: flex; gap: 10px; border-top: 2px dashed var(--border-color); padding-top: 15px;">
+                    <input type="email" id="sesEmailInput" placeholder="Enter target Email (SES Sandbox must be verified)..." style="flex: 1; padding: 10px; border: 3px solid black; font-weight: bold; font-family: 'Space Grotesk', sans-serif;">
+                    <button type="button" onclick="sendSESEmail()" id="btnSendSes" style="background:var(--accent-hover); color:white; border:3px solid black; font-weight:900; cursor:pointer; padding: 0 20px; box-shadow: 4px 4px 0px rgba(0,0,0,1);">✉️ Send SES Email</button>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Cloud History Modal -->
+    <div id="cloudHistoryModal" style="display:none; position:fixed; top:10%; left:10%; right:10%; bottom:10%; background:white; z-index:2000; border:4px solid black; box-shadow:8px 8px 0px rgba(0,0,0,1); padding:2rem; overflow-y:auto; font-family: 'Space Grotesk', sans-serif;">
+        <h2 style="text-transform: uppercase; font-size: 2rem; margin-bottom: 20px;">☁️ AWS DynamoDB Profile History</h2>
+        <table style="width:100%; border-collapse: collapse; border: 3px solid black;">
+            <thead>
+                <tr style="background: var(--accent-color); color: white; text-align: left;">
+                    <th style="padding: 12px; border: 2px solid black;">Profile ID</th>
+                    <th style="padding: 12px; border: 2px solid black;">Suggested Role</th>
+                    <th style="padding: 12px; border: 2px solid black;">Exp (yrs)</th>
+                    <th style="padding: 12px; border: 2px solid black;">Artifacts</th>
+                </tr>
+            </thead>
+            <tbody id="cloudHistoryTableBody">
+            </tbody>
+        </table>
+        <div style="margin-top:20px; text-align: right;">
+            <button onclick="document.getElementById('cloudHistoryModal').style.display='none'" style="padding: 10px 20px; background:var(--card-bg); border:3px solid black; font-weight:bold; cursor:pointer; box-shadow: 4px 4px 0px rgba(0,0,0,1);">Close Dashboard</button>
+        </div>
     </div>
 
+    <!-- Scripts -->
     <script>
         const fileInput = document.getElementById('resume');
         const fileMsg = document.querySelector('.file-msg');
@@ -62,14 +126,22 @@
             e.preventDefault();
 
             const btn = document.getElementById('submitBtn');
+            const resumeFile = fileInput.files[0];
+            const githubInput = document.getElementById('githubUsernameInput').value;
+
+            // UI feedback
             const loading = document.getElementById('loading');
-            const resultSection = document.getElementById('resultSection');
-
-            btn.disabled = true;
+            const resultsDiv = document.getElementById('resultSection');
+            const mainUploadForm = document.getElementById('uploadForm');
             loading.classList.remove('hidden');
-            resultSection.classList.add('hidden');
+            mainUploadForm.style.display = 'none';
+            resultsDiv.classList.add('hidden'); // Hide results until fully loaded
 
-            const formData = new FormData(e.target);
+            const formData = new FormData();
+            formData.append('resume', resumeFile);
+            if (githubInput) {
+                formData.append('github_username', githubInput);
+            }
 
             try {
                 const response = await fetch('/upload_resume', {
@@ -80,6 +152,8 @@
                 const data = await response.json();
 
                 if (response.ok) {
+                    currentGeneratedLetter = data.cover_letter;
+                    globalBaseFeatures = data.base_features;
                     displayResults(data);
                 } else {
                     alert('Error: ' + data.error);
@@ -88,30 +162,53 @@
                 alert('Request failed: ' + err.message);
             } finally {
                 btn.disabled = false;
-                loading.classList.add('hidden');
+                document.getElementById('loading').classList.add('hidden');
             }
         });
 
         let currentCarouselIndex = 0;
         let totalCarouselSlides = 0;
+        let globalBaseFeatures = {};
+        let currentGeneratedLetter = "";
 
         function displayResults(data) {
-            document.getElementById('resultSection').classList.remove('hidden');
+            globalBaseFeatures = data.base_features;
+            const resultSection = document.getElementById('resultSection');
+            resultSection.classList.remove('hidden');
 
-            // Render Base Features
-            const baseFeatures = document.getElementById('baseFeatures');
-            baseFeatures.innerHTML = '';
-            for (const [key, value] of Object.entries(data.base_features)) {
-                if (key === "missing_skills") continue;
-                const li = document.createElement('li');
-                li.innerHTML = `<strong>${key.replace('_', ' ')}:</strong> <span>${value}</span>`;
-                baseFeatures.appendChild(li);
+            // --- Render Visual Indicators to Sidebar via githubTelemetry ---
+            let githubHTML = ``;
+            if (data.base_features.github_verified_skills && data.base_features.github_verified_skills.length > 0) {
+                githubHTML += `
+                <div style="background:var(--accent-hover); color:white; padding: 15px; border: 3px solid black; margin-bottom: 20px; font-weight: bold; box-shadow: 4px 4px 0px rgba(0,0,0,1);">
+                    🐙 LIVE GITHUB VERIFIED SKILLS INJECTED: <span style="font-family: monospace;">${data.base_features.github_verified_skills.join("   |   ")}</span>
+                </div>`;
             }
+            if (data.base_features.github_verified_projects && data.base_features.github_verified_projects.length > 0) {
+                let projectLinks = data.base_features.github_verified_projects.map(p => 
+                    `<a href="${p.url}" target="_blank" style="color: white; text-decoration: underline; margin-right: 15px; font-family: 'Space Grotesk', sans-serif;">${p.name}</a>`
+                ).join("");
+                githubHTML += `
+                <div style="background:#10b981; color:white; padding: 15px; border: 3px solid black; margin-bottom: 25px; font-weight: bold; box-shadow: 4px 4px 0px rgba(0,0,0,1);">
+                    🚀 LIVE PORTFOLIO VERIFIED: ${projectLinks}
+                </div>`;
+            }
+            document.getElementById('githubTelemetry').innerHTML = githubHTML;
 
-            // Render Jobs Container
+            // --- Render Base Features to Sidebar via baseFeaturesTelemetry ---
+            let baseHTML = `<div class="card" style="padding: 1.5rem; background: var(--card-bg);">
+                <h2 style="font-size: 1.25rem;">Base Extracted Features</h2>
+                <ul id="baseFeaturesList" class="features-list">`;
+            for (const [key, value] of Object.entries(data.base_features)) {
+                if (key === "missing_skills" || key === "github_verified_skills" || key === "github_verified_projects") continue;
+                baseHTML += `<li><strong>${key.replace('_', ' ')}:</strong> <span>${value}</span></li>`;
+            }
+            baseHTML += `</ul></div>`;
+            document.getElementById('baseFeaturesTelemetry').innerHTML = baseHTML;
+
+            // --- Render Jobs to Main Content Field ---
             const jobsContainer = document.getElementById('jobsContainer');
-            jobsContainer.innerHTML = '';
-
+            jobsContainer.innerHTML = `<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(350px, 1fr)); gap: 20px;"></div>`;
             if (data.no_strong_matches || !data.jobs || data.jobs.length === 0) {
                 jobsContainer.innerHTML = '<div class="alert alert-warning">No strong matches found. Your skills and profile resulted in matches below minimum threshold. Try improving your skills or modifying your target role.</div>';
                 return;
@@ -170,7 +267,6 @@
                     </div>`;
                 }
 
-                // Truncate Description
                 let desc = job.description || "";
                 if (desc.length > 150) {
                     desc = desc.substring(0, 150) + "...";
@@ -188,6 +284,7 @@
                                 <div class="badge ${job.best_fit_category.toLowerCase()}">${job.best_fit_category} Fit</div>
                             </div>
                             <a href="${job.url}" target="_blank" class="btn-open-job">Open Job ↗</a>
+                            <button type="button" class="btn-generate-cover" onclick='generateCoverLetter("${job.best_fit_category}", ${job.match_score}, ${JSON.stringify(job.missing_skills)}, ${JSON.stringify(job.required_skills.filter(s => !job.missing_skills.includes(s)))}, ${globalBaseFeatures.raw_years_found || 0}, ${globalBaseFeatures.domain_match === "Strong Match" ? 1.0 : (globalBaseFeatures.domain_match === "Moderate Match" ? 0.5 : 0.0)})'>✨ Generate Smart Cover Letter (PGM-Based) ✨</button>
                         </div>
                     </div>
                     <p class="job-desc">${desc}</p>
@@ -205,23 +302,19 @@
                 indicators.appendChild(dot);
             });
 
-            // Clean up any old event listeners
             if (window.handleKeyDown) {
                 document.removeEventListener('keydown', window.handleKeyDown);
             }
 
-            // Keyboard navigation
             window.handleKeyDown = (e) => {
                 if (e.key === 'ArrowRight') nextSlide();
                 else if (e.key === 'ArrowLeft') prevSlide();
             };
             document.addEventListener('keydown', window.handleKeyDown);
 
-            // Button navigation
             prevBtn.addEventListener('click', prevSlide);
             nextBtn.addEventListener('click', nextSlide);
 
-            // Swipe logic
             let touchstartX = 0;
             let touchendX = 0;
             track.addEventListener('touchstart', e => {
@@ -260,6 +353,184 @@
             dots.forEach((dot, index) => {
                 dot.classList.toggle('active', index === currentCarouselIndex);
             });
+        }
+
+        async function generateCoverLetter(category, matchScore, missingSkills, matchedSkills, expYears, domainMatch) {
+            const modal = document.getElementById('coverLetterModal');
+            const layout = document.getElementById('modalLayoutDiv');
+            const actions = document.getElementById('modalActionsGroup');
+            
+            modal.classList.remove('hidden');
+            actions.classList.add('hidden');
+            layout.innerHTML = '<div id="coverLetterBody"><div class="spinner"></div><p>Querying PGM Decision Network...</p></div>';
+
+            try {
+                const response = await fetch('/generate_cover_letter_pgm', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ 
+                        match_category: category, 
+                        match_score: matchScore,
+                        missing_skills: missingSkills,
+                        skills_matched: matchedSkills,
+                        experience_years: expYears,
+                        domain_match: domainMatch
+                    })
+                });
+                const data = await response.json();
+                if (response.ok) {
+                    currentGeneratedLetter = data.cover_letter;
+                    
+                    const pgm = data.pgm_reasoning;
+                    
+                    let tracesHtml = pgm.logic_traces.map(trace => `<li style="font-size: 0.9em; margin-bottom: 8px;">${trace}</li>`).join("");
+                    
+                    let reasoningHtml = `
+                    <div class="pgm-sidebar">
+                        <h3>📋 PGM Logic Panel</h3>
+                        
+                        <div style="margin-bottom: 1rem; padding: 0.5rem; background: var(--card-bg); border: 2px solid var(--border-color);">
+                            <strong>Tone Selected:</strong> ${pgm.tone_selected}<br>
+                            <em style="font-size: 0.85em; color: #555;">Reason: ${pgm.tone_reason}</em>
+                        </div>
+                        
+                        <div style="margin-bottom: 1rem; padding: 0.5rem; background: var(--card-bg); border: 2px solid var(--border-color);">
+                            <strong>Structure Selected:</strong> ${pgm.structure_selected}<br>
+                            <em style="font-size: 0.85em; color: #555;">Reason: ${pgm.structure_reason}</em>
+                        </div>
+                        
+                        <h4 style="margin-top: 1rem; margin-bottom: 0.5rem; text-transform: uppercase;">⚡ Engine Traces</h4>
+                        <ul style="list-style: none; padding: 0;">
+                            ${tracesHtml}
+                        </ul>
+                    </div>`;
+                    
+                    let letterHtml = `<div class="letter-main"><pre style="white-space: pre-wrap; font-family: 'Space Grotesk', sans-serif;">${data.cover_letter}</pre></div>`;
+                    
+                    layout.innerHTML = reasoningHtml + letterHtml;
+                    actions.classList.remove('hidden');
+                    document.getElementById('sesFormGroup').classList.remove('hidden');
+                } else {
+                    layout.innerHTML = `<p class="alert alert-warning">Error: ${data.error}</p>`;
+                }
+            } catch (e) {
+                layout.innerHTML = `<p class="alert alert-warning">Request Failed: ${e.message}</p>`;
+            }
+        }
+
+        function closeModal() {
+            document.getElementById('coverLetterModal').classList.add('hidden');
+        }
+
+        function copyLetter() {
+            navigator.clipboard.writeText(currentGeneratedLetter).then(() => {
+                alert("Cover letter copied to clipboard!");
+            });
+        }
+
+        function downloadLetter() {
+            const blob = new Blob([currentGeneratedLetter], { type: 'text/plain' });
+            const url = window.URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'Smart_Cover_Letter.txt';
+            a.click();
+            window.URL.revokeObjectURL(url);
+        }
+
+        async function playLetterAudio() {
+            const btn = document.getElementById('btnPlayAudio');
+            btn.innerHTML = '<span class="spinner" style="width:15px;height:15px;border-width:2px;display:inline-block;"></span> Loading...';
+            btn.disabled = true;
+
+            try {
+                const response = await fetch('/synthesize_audio', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ text: currentGeneratedLetter })
+                });
+
+                if (response.ok) {
+                    const blob = await response.blob();
+                    const audio = new Audio(URL.createObjectURL(blob));
+                    audio.play();
+                    
+                    audio.onended = () => {
+                        btn.innerHTML = '🔊 Listen (AWS Polly)';
+                        btn.disabled = false;
+                    };
+                } else {
+                    const text = await response.json();
+                    alert("AWS Polly Failed: " + text.error);
+                    btn.innerHTML = '🔊 Listen (AWS Polly)';
+                    btn.disabled = false;
+                }
+            } catch (e) {
+                alert("Request Failed: " + e.message);
+                btn.innerHTML = '🔊 Listen (AWS Polly)';
+                btn.disabled = false;
+            }
+        }
+
+        async function openCloudHistory() {
+            const tableBody = document.getElementById('cloudHistoryTableBody');
+            tableBody.innerHTML = '<tr><td colspan="4" style="text-align:center; padding: 20px;">Fetching from Amazon DynamoDB... <span class="spinner" style="width:15px;height:15px;border-width:2px;display:inline-block;"></span></td></tr>';
+            document.getElementById('cloudHistoryModal').style.display = 'block';
+
+            try {
+                const response = await fetch('/cloud_history');
+                if (response.ok) {
+                    const data = await response.json();
+                    let rows = data.history.map(item => `
+                        <tr style="background: #fcfcf8; transition: background 0.2s;">
+                            <td style="padding: 12px; border: 2px solid black; font-family: monospace; font-size: 0.9em;">${item.profile_id}</td>
+                            <td style="padding: 12px; border: 2px solid black;"><strong>${item.suggested_role || 'N/A'}</strong></td>
+                            <td style="padding: 12px; border: 2px solid black;">${item.raw_years_found || '0'}</td>
+                            <td style="padding: 12px; border: 2px solid black; text-align: center;">
+                                <a href="${item.download_url}" target="_blank" style="padding: 8px 15px; background: #60a5fa; color: white; text-decoration: none; border: 2px solid black; display:inline-block; font-weight: bold; box-shadow: 2px 2px 0px rgba(0,0,0,1); transition: transform 0.1s;">S3 Direct Download 📥</a>
+                            </td>
+                        </tr>
+                    `).join('');
+                    if (rows === "") rows = '<tr><td colspan="4" style="text-align:center; padding:20px; font-weight:bold;">No historical profiles found in DynamoDB table!</td></tr>';
+                    tableBody.innerHTML = rows;
+                } else {
+                    tableBody.innerHTML = '<tr><td colspan="4" style="text-align:center; padding: 20px; color: red;">Failed to fetch history from AWS. Be sure DynamoDB contains your CandidateProfiles table.</td></tr>';
+                }
+            } catch (e) {
+                tableBody.innerHTML = `<tr><td colspan="4" style="text-align:center; padding: 20px; color: red;">Error: ${e.message}</td></tr>`;
+            }
+        }
+
+        async function sendSESEmail() {
+            const email = document.getElementById('sesEmailInput').value;
+            if (!email) {
+                alert("Please drop a valid email address inside the inbox first!");
+                return;
+            }
+
+            const btn = document.getElementById('btnSendSes');
+            btn.innerText = "Processing...";
+            btn.disabled = true;
+
+            try {
+                const response = await fetch('/send_email_ses', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ recipient: email, letter_text: currentGeneratedLetter })
+                });
+
+                const data = await response.json();
+                if (response.ok) {
+                    alert("Email successfully transmitted through Amazon SES Sandbox!");
+                } else {
+                    alert("AWS SES Delivery Failed: " + (data.error || "Unknown Sandbox restriction"));
+                }
+            } catch (e) {
+                alert("Network Fault: " + e.message);
+            } finally {
+                btn.innerText = "✉️ Send SES Email";
+                btn.disabled = false;
+            }
         }
     </script>
 </body>

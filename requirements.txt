@@ -7,3 +7,4 @@ pdfplumber
 pydantic
 pandas
 requests
+boto3

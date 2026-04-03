@@ -12,10 +12,30 @@ app = FastAPI(title="Resume Job Matcher API")
 app.mount("/static", StaticFiles(directory="static"), name="static")
 
 from api_clients.adzuna_client import fetch_jobs
+from api_clients.aws_services import aws_service
+from api_clients.github_client import extract_github_data
+from pydantic import BaseModel
+from typing import Optional
+from pgm_engine.decision_network import CoverLetterDecisionNetwork
+from pgm_engine.condition_generator import ConditionBasedGenerator
+
+decision_net = CoverLetterDecisionNetwork()
+condition_gen = ConditionBasedGenerator()
+
+class CoverLetterRequest(BaseModel):
+    match_category: str
+    match_score: float
+    experience_years: float
+    domain_match: float
+    skills_matched: list[str]
+    missing_skills: list[str]
+
+
 
 @app.post("/upload_resume")
 async def upload_resume(
-    resume: UploadFile = File(...)
+    resume: UploadFile = File(...),
+    github_username: Optional[str] = Form(None)
 ):
     try:
         # 1. Read file and extract text
@@ -30,18 +50,65 @@ async def upload_resume(
         if not resume_text.strip():
             return JSONResponse(status_code=400, content={"error": "Could not extract text from the file."})
 
-        # 2. Extract base level generic features (without specific skills initially)
+        # --- AWS INTEGRATION ---
+        # 1. Upload raw payload to Amazon S3
+        s3_key = aws_service.upload_resume_s3(file_bytes, resume.filename)
+
+        # 2. Extract base level generic features
         base_features = parse_resume(resume_text, target_role_skills=[])
         suggested_job_title = base_features.get("suggested_job_title", "Software Engineer")
         
+        # 3. Log Profile to Amazon DynamoDB
+        aws_service.put_candidate_profile(base_features, s3_key)
+        
         # 3. Fetch Job Listings from Adzuna (or Mock)
         fetched_jobs = fetch_jobs(query=suggested_job_title)
+        
+        # --- GITHUB INTEGRATION ---
+        verified_github_skills = []
+        verified_github_projects = []
+        if github_username:
+            github_data = extract_github_data(github_username)
+            verified_github_skills = github_data.get("skills", [])
+            raw_repo_list = github_data.get("repos", [])
+            
+            # --- NLP BI-DIRECTIONAL PROJECT VALIDATION ---
+            # Clean complete raw corpus exactly once
+            normalized_resume = resume_text.lower()
+            
+            for repo in raw_repo_list:
+                # Exclude completely blank/useless repo tags
+                repo_name = repo.get("name", "")
+                if not repo_name:
+                    continue
+                    
+                # Formal Github normalization logic (strip programmatic bounding conventions) 
+                clean_name = repo_name.replace("-", " ").replace("_", " ").lower()
+                
+                # Check for explicit substring intersection safely (prevent tiny false-positives under arbitrarily small bounds)
+                if clean_name in normalized_resume and len(clean_name) > 3:
+                    verified_github_projects.append({
+                        "name": repo_name,
+                        "url": repo.get("html_url", "#")
+                    })
+            
+            # Add github tracking explicitly into the base features for visibility
+            base_features["github_verified_skills"] = verified_github_skills
+            base_features["github_verified_projects"] = verified_github_projects
         
         # 4. Score each job against candidate
         ranked_jobs = []
         for job in fetched_jobs:
             # Re-parse resume specifically for this job's skills
             job_features = parse_resume(resume_text, target_role_skills=job["required_skills"])
+            
+            # --- GITHUB SKILLS INJECTION PIPELINE ---
+            for g_skill in verified_github_skills:
+                for req_skill in job["required_skills"]:
+                    if g_skill.lower() == req_skill.lower() and req_skill in job_features.get("missing_skills", []):
+                        job_features["missing_skills"].remove(req_skill)
+                        # Artificially jump the raw match ratio by 15% globally for explicitly verifying a required skill via GitHub Repos
+                        job_features["raw_match_ratio"] = min(1.0, job_features.get("raw_match_ratio", 0) + 0.15)
             
             evidence = {
                 "Education": job_features["education"],
@@ -100,3 +167,74 @@ from fastapi.responses import RedirectResponse
 @app.get("/")
 async def root():
     return RedirectResponse(url="/static/index.html")
+
+@app.post("/generate_cover_letter_pgm")
+async def generate_cover_letter_pgm(req: CoverLetterRequest):
+    try:
+        # Assemble via Condition Generator and Retrieve Trace Logic
+        result_dict = condition_gen.generate_letter(
+            skills_matched=req.skills_matched,
+            skills_missing=req.missing_skills,
+            experience_years=req.experience_years,
+            domain_match=req.domain_match,
+            match_score=req.match_score
+        )
+
+        # Package weighting constants for the UI logic pane
+        result_dict["weights"] = {
+            "skills": "60%",
+            "experience": "25%",
+            "education": "15%"
+        }
+        
+        return {"cover_letter": result_dict["cover_letter"], "pgm_reasoning": result_dict}
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        return JSONResponse(status_code=500, content={"error": str(e)})
+
+from fastapi import Response
+
+class SpeechRequest(BaseModel):
+    text: str
+
+@app.post("/synthesize_audio")
+async def synthesize_audio(req: SpeechRequest):
+    """Hits Amazon Polly APIs to return real-time text-to-speech generation"""
+    try:
+        mp3_bytes = aws_service.synthesize_speech(req.text)
+        if not mp3_bytes:
+            return JSONResponse(status_code=500, content={"error": "AWS Polly credentials blocked or failed."})
+            
+        return Response(content=mp3_bytes, media_type="audio/mpeg")
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        return JSONResponse(status_code=500, content={"error": str(e)})
+
+@app.get("/cloud_history")
+async def cloud_history():
+    """Fetches all past Candidate Profiles from DynamoDB and generates presigned S3 links."""
+    try:
+        items = aws_service.get_history()
+        for item in items:
+            if 's3_key' in item and item['s3_key']:
+                item['download_url'] = aws_service.get_presigned_url(item['s3_key'])
+            else:
+                item['download_url'] = "#"
+        return {"history": items}
+    except Exception as e:
+        return JSONResponse(status_code=500, content={"error": str(e)})
+
+class EmailRequest(BaseModel):
+    recipient: str
+    letter_text: str
+
+@app.post("/send_email_ses")
+async def send_email_ses(req: EmailRequest):
+    """Sends the final generated sequence through AWS SES mapping."""
+    try:
+        aws_service.send_email_ses(req.recipient, req.letter_text)
+        return {"message": f"Cover Letter successfully dispatched to {req.recipient} via Amazon SES!"}
+    except Exception as e:
+        return JSONResponse(status_code=500, content={"error": str(e)})
