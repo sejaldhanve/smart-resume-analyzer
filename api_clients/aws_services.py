@@ -11,27 +11,24 @@ DYNAMODB_TABLE_NAME = "CandidateProfiles"
 class AWSServices:
     def __init__(self):
         try:
-            # We don't automatically crash if they don't have AWS creds local yet, 
-            # we'll mock the responses gracefully instead!
             boto3.client('sts').get_caller_identity()
             self.s3 = boto3.client('s3', region_name='eu-north-1')
             self.dynamodb = boto3.resource('dynamodb', region_name='eu-north-1')
             self.polly = boto3.client('polly', region_name='eu-north-1')
             self.ses = boto3.client('ses', region_name='eu-north-1')
-            self.credentials_valid = True
             print("[AWS] Valid credentials found. Cloud services LIVE.")
-        except (ClientError, NoCredentialsError):
-            print("[AWS MOCK] No AWS Credentials found. Operating in local-only mock UI mode.")
-            self.credentials_valid = False
+        except Exception as e:
+            print(f"[AWS WARNING] Failed to initialize AWS STS locally. Cloud modules will explicitly throw exceptions if invoked. {e}")
+            # Do NOT block instantiation! We still map clients allowing them to attempt execution 
+            # and gracefully cascade real BotoCore native errors to the UI.
+            self.s3 = boto3.client('s3', region_name='eu-north-1')
+            self.dynamodb = boto3.resource('dynamodb', region_name='eu-north-1')
+            self.polly = boto3.client('polly', region_name='eu-north-1')
+            self.ses = boto3.client('ses', region_name='eu-north-1')
 
     def upload_resume_s3(self, file_bytes: bytes, filename: str) -> str:
         """Uploads a resume to S3 and returns the Object Key."""
         object_key = f"resumes/{uuid.uuid4()}_{filename}"
-        
-        if not self.credentials_valid:
-            print(f"[AWS MOCK] Bypassing S3 Upload for {filename}")
-            return object_key
-            
         try:
             self.s3.put_object(
                 Bucket=S3_BUCKET_NAME,
@@ -41,14 +38,11 @@ class AWSServices:
             return object_key
         except Exception as e:
             print(f"S3 Error: {e}")
+            # Gracefully degrade instead of hard crashing the resume analysis pipeline
             return object_key
 
     def put_candidate_profile(self, profile_data: dict, s3_key: str) -> bool:
         """Saves parsed candidate base features into DynamoDB."""
-        if not self.credentials_valid:
-            print("[AWS MOCK] Bypassing DynamoDB Put")
-            return True
-            
         try:
             table = self.dynamodb.Table(DYNAMODB_TABLE_NAME)
             
@@ -70,48 +64,34 @@ class AWSServices:
 
     def synthesize_speech(self, text: str) -> bytes:
         """Calls Amazon Polly to generate an MP3 audio stream of the text."""
-        if not self.credentials_valid:
-            print("[AWS MOCK] Bypassing Polly TTS")
-            # Return an empty MP3 header just so frontend doesn't crash
-            return b""
-            
         try:
-            # Polly Neural engines limit text size per request
             chunk = text[:2900]
-            
             response = self.polly.synthesize_speech(
                 Text=chunk,
                 OutputFormat='mp3',
                 VoiceId='Matthew', 
-                Engine='neural'
+                Engine='standard'
             )
             
             if 'AudioStream' in response:
                 return response['AudioStream'].read()
-            return b""
+            raise Exception("AWS returned successfully but AudioStream was missing from payload.")
         except Exception as e:
             print(f"Polly Error: {e}")
-            return b""
+            raise e
 
     def get_history(self) -> list:
         """Fetches all past Candidate Profiles logged dynamically in DynamoDB."""
-        if not self.credentials_valid:
-            print("[AWS MOCK] Bypassing DynamoDB Scan")
-            return []
-            
         try:
             table = self.dynamodb.Table(DYNAMODB_TABLE_NAME)
             response = table.scan()
             return response.get('Items', [])
         except Exception as e:
             print(f"DynamoDB Scan Error: {e}")
-            return []
+            raise e
 
     def get_presigned_url(self, s3_key: str) -> str:
         """Generates a temporary downloadable link natively bridging strict IAM boundaries."""
-        if not self.credentials_valid:
-            return "#"
-            
         try:
             url = self.s3.generate_presigned_url(
                 ClientMethod='get_object',
@@ -124,14 +104,10 @@ class AWSServices:
             return url
         except Exception as e:
             print(f"S3 Presigned URL Error: {e}")
-            return "#"
+            raise Exception(f"S3 Authorization Failed: {e}")
 
     def send_email_ses(self, recipient: str, letter_text: str) -> bool:
         """Dispatches Cover Letter through Amazon Simple Email Service natively."""
-        if not self.credentials_valid:
-            print(f"[AWS MOCK] Bypassing SES Email to {recipient}")
-            return True
-            
         try:
             self.ses.send_email(
                 # Utilizing standard isolated Sandbox boundaries, Source must theoretically be verified. 

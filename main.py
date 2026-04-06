@@ -67,34 +67,55 @@ async def upload_resume(
         # --- GITHUB INTEGRATION ---
         verified_github_skills = []
         verified_github_projects = []
+        all_github_repos = []
+        unverified_resume_projects = base_features.get("extracted_projects", [])
+        
         if github_username:
             github_data = extract_github_data(github_username)
             verified_github_skills = github_data.get("skills", [])
             raw_repo_list = github_data.get("repos", [])
+            all_github_repos = raw_repo_list
+            base_features["github_total_activity"] = github_data.get("total_activity", 0)
             
-            # --- NLP BI-DIRECTIONAL PROJECT VALIDATION ---
-            # Clean complete raw corpus exactly once
+            # --- NLP BI-DIRECTIONAL PROJECT VALIDATION (FUZZY LOGIC) ---
             normalized_resume = resume_text.lower()
+            from thefuzz import fuzz
+            
+            matched_resume_projects = []
             
             for repo in raw_repo_list:
-                # Exclude completely blank/useless repo tags
                 repo_name = repo.get("name", "")
-                if not repo_name:
-                    continue
-                    
-                # Formal Github normalization logic (strip programmatic bounding conventions) 
-                clean_name = repo_name.replace("-", " ").replace("_", " ").lower()
+                if not repo_name: continue
                 
-                # Check for explicit substring intersection safely (prevent tiny false-positives under arbitrarily small bounds)
-                if clean_name in normalized_resume and len(clean_name) > 3:
+                clean_repo = repo_name.replace("-", " ").replace("_", " ").lower()
+                is_matched = False
+                
+                if clean_repo in normalized_resume and len(clean_repo) > 3:
+                    is_matched = True
+                else:
+                    for rp in unverified_resume_projects:
+                        if fuzz.token_set_ratio(clean_repo, rp) > 75:
+                            is_matched = True
+                            matched_resume_projects.append(rp)
+                            break
+                            
+                if is_matched:
                     verified_github_projects.append({
                         "name": repo_name,
-                        "url": repo.get("html_url", "#")
+                        "url": repo.get("url", "#"),
+                        "role": repo.get("role", "Owner"),
+                        "activity_level": repo.get("activity_level", "Unknown"),
+                        "tech_stack": repo.get("tech_stack", "Mixed"),
+                        "last_updated": repo.get("last_updated", "Unknown"),
+                        "confidence": "Verified via GitHub ✔"
                     })
             
-            # Add github tracking explicitly into the base features for visibility
+            unverified_resume_projects = [p for p in unverified_resume_projects if p not in matched_resume_projects]
+            
             base_features["github_verified_skills"] = verified_github_skills
             base_features["github_verified_projects"] = verified_github_projects
+            base_features["all_github_repos"] = all_github_repos
+            base_features["unverified_resume_projects"] = unverified_resume_projects
         
         # 4. Score each job against candidate
         ranked_jobs = []
@@ -203,9 +224,6 @@ async def synthesize_audio(req: SpeechRequest):
     """Hits Amazon Polly APIs to return real-time text-to-speech generation"""
     try:
         mp3_bytes = aws_service.synthesize_speech(req.text)
-        if not mp3_bytes:
-            return JSONResponse(status_code=500, content={"error": "AWS Polly credentials blocked or failed."})
-            
         return Response(content=mp3_bytes, media_type="audio/mpeg")
     except Exception as e:
         import traceback
@@ -236,5 +254,38 @@ async def send_email_ses(req: EmailRequest):
     try:
         aws_service.send_email_ses(req.recipient, req.letter_text)
         return {"message": f"Cover Letter successfully dispatched to {req.recipient} via Amazon SES!"}
+    except Exception as e:
+        return JSONResponse(status_code=500, content={"error": str(e)})
+
+class ManualProjectRequest(BaseModel):
+    url: str
+
+import requests
+
+@app.post("/validate_manual_project")
+async def validate_manual_project(req: ManualProjectRequest):
+    try:
+        url_stripped = req.url.strip().rstrip("/")
+        if "github.com/" not in url_stripped:
+            return JSONResponse(status_code=400, content={"error": "Must be a valid GitHub URL."})
+            
+        parts = url_stripped.split("github.com/")
+        if len(parts) == 2:
+            repo_path = parts[1]
+            api_url = f"https://api.github.com/repos/{repo_path}"
+            headers = {"Accept": "application/vnd.github.v3+json"}
+            res = requests.get(api_url, headers=headers, timeout=5)
+            if res.status_code == 200:
+                repo = res.json()
+                return {
+                    "name": repo.get("name"),
+                    "url": repo.get("html_url"),
+                    "role": "Manually Linked",
+                    "activity_level": "Valid",
+                    "tech_stack": repo.get("language") or "Mixed",
+                    "last_updated": repo.get("pushed_at", "")[:10] if repo.get("pushed_at") else "Unknown",
+                    "confidence": "Self-declared ⚠"
+                }
+        return JSONResponse(status_code=400, content={"error": "Repository not found or private."})
     except Exception as e:
         return JSONResponse(status_code=500, content={"error": str(e)})

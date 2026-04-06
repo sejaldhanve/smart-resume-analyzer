@@ -1,0 +1,194 @@
+:root {
+  --nb-bg: #f4ebd0; /* Light cream background */
+  --nb-black: #111111;
+  --nb-white: #ffffff;
+  --nb-accent-1: #ff5e5e; /* Red/Pink */
+  --nb-accent-2: #ffb800; /* Yellow */
+  --nb-accent-3: #4a90e2; /* Blue */
+  --nb-accent-4: #00d289; /* Green */
+  
+  --nb-border: 4px solid var(--nb-black);
+  --nb-shadow: 6px 6px 0px var(--nb-black);
+  --nb-shadow-hover: 2px 2px 0px var(--nb-black);
+  
+  --font-display: 'Space Grotesk', system-ui, sans-serif;
+  --font-sans: 'Inter', system-ui, sans-serif;
+}
+
+body {
+  margin: 0;
+  padding: 0;
+  background-color: var(--nb-bg);
+  color: var(--nb-black);
+  font-family: var(--font-sans);
+  overflow-x: hidden;
+}
+
+h1, h2, h3, h4, h5, h6 {
+  font-family: var(--font-display);
+  font-weight: 800;
+  margin: 0 0 1rem 0;
+  text-transform: uppercase;
+  letter-spacing: -1px;
+}
+
+/* Base Brutalist Container */
+.nb-container {
+  background-color: var(--nb-white);
+  border: var(--nb-border);
+  box-shadow: var(--nb-shadow);
+  padding: 1.5rem;
+  margin-bottom: 2rem;
+  transition: all 0.2s ease-in-out;
+}
+
+/* Brutalist Button */
+.nb-btn {
+  background-color: var(--nb-accent-2);
+  color: var(--nb-black);
+  border: var(--nb-border);
+  box-shadow: var(--nb-shadow);
+  padding: 0.75rem 1.5rem;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 1.1rem;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: all 0.1s ease-in-out;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+}
+
+.nb-btn:hover, .nb-btn:active {
+  transform: translate(4px, 4px);
+  box-shadow: var(--nb-shadow-hover);
+}
+
+.nb-btn.primary {
+  background-color: var(--nb-accent-1);
+  color: var(--nb-white);
+}
+.nb-btn.secondary { background-color: var(--nb-accent-3); color: var(--nb-white); }
+.nb-btn.success { background-color: var(--nb-accent-4); color: var(--nb-black); }
+
+/* Brutalist Input */
+.nb-input {
+  width: 100%;
+  padding: 0.75rem;
+  border: var(--nb-border);
+  font-family: var(--font-sans);
+  font-size: 1rem;
+  box-shadow: 4px 4px 0px var(--nb-black);
+  margin-bottom: 1rem;
+  box-sizing: border-box;
+}
+
+.nb-input:focus {
+  outline: none;
+  background-color: #fff9e6;
+}
+
+/* Form Group */
+.nb-form-group {
+  margin-bottom: 1.5rem;
+}
+
+.nb-form-group label {
+  display: block;
+  font-family: var(--font-display);
+  font-weight: 700;
+  margin-bottom: 0.5rem;
+}
+
+/* Tags / Badges */
+.nb-badge {
+  display: inline-block;
+  padding: 0.25rem 0.5rem;
+  border: 2px solid var(--nb-black);
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 0.85rem;
+  text-transform: uppercase;
+  box-shadow: 2px 2px 0px var(--nb-black);
+  background-color: var(--nb-white);
+  margin: 0.25rem;
+}
+
+.nb-badge.yellow { background-color: var(--nb-accent-2); }
+.nb-badge.green { background-color: var(--nb-accent-4); }
+.nb-badge.pink { background-color: var(--nb-accent-1); color: var(--nb-white); }
+.nb-badge.blue { background-color: var(--nb-accent-3); color: var(--nb-white); }
+
+/* Layouts */
+.nb-app-layout {
+  display: flex;
+  min-height: 100vh;
+}
+
+.nb-sidebar {
+  width: 350px;
+  background-color: var(--nb-accent-3);
+  border-right: var(--nb-border);
+  padding: 2rem;
+  display: flex;
+  flex-direction: column;
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  box-sizing: border-box;
+  overflow-y: auto;
+}
+
+.nb-main {
+  flex-grow: 1;
+  padding: 3rem;
+  box-sizing: border-box;
+}
+
+/* Modals */
+.nb-modal-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background-color: rgba(0, 0, 0, 0.7);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 9999;
+}
+
+.nb-modal-content {
+  background-color: var(--nb-white);
+  width: 90%;
+  max-width: 700px;
+  max-height: 90vh;
+  overflow-y: auto;
+  border: var(--nb-border);
+  box-shadow: 10px 10px 0px var(--nb-black);
+  padding: 2rem;
+  position: relative;
+}
+
+.nb-close-btn {
+  position: absolute;
+  top: 1rem;
+  right: 1rem;
+  background: var(--nb-accent-1);
+  color: var(--nb-white);
+  border: 3px solid var(--nb-black);
+  width: 40px;
+  height: 40px;
+  font-weight: bold;
+  font-size: 1.5rem;
+  cursor: pointer;
+  box-shadow: 3px 3px 0 var(--nb-black);
+}
+
+.nb-close-btn:active {
+  transform: translate(2px, 2px);
+  box-shadow: 1px 1px 0 var(--nb-black);
+}

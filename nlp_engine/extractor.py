@@ -141,6 +141,40 @@ def parse_resume(text: str, target_role_skills: list = None):
     elif contains_word(["cloud", "aws", "azure", "devops", "kubernetes", "docker", "ci/cd"], text_lower):
         suggested_job_title = "DevOps Engineer"
     
+    # 5. Extract Plausible Projects (Heuristic)
+    extracted_projects = []
+    for line in text.split('\n'):
+        clean_line = line.strip()
+        if not clean_line or len(clean_line) > 60: continue
+        
+        # Look for typical project boundaries, titles, or explicit labels
+        lower_line = clean_line.lower()
+        if "project" in lower_line or " app " in lower_line or "application" in lower_line or "dashboard" in lower_line:
+            clean_title = re.sub(r'[^a-zA-Z0-9\s\-]', '', clean_line).strip()
+            if 5 < len(clean_title) < 50:
+                extracted_projects.append(clean_title)
+
+    # 6. Extract Raw Universal Skills explicitly for the Analysis View
+    standard_skills_db = [
+        "python", "javascript", "react", "node.js", "java", "c++", "c#", "html", "css", 
+        "sql", "nosql", "mongodb", "postgresql", "mysql", "docker", "kubernetes", "aws", 
+        "azure", "gcp", "git", "github", "ci/cd", "linux", "typescript", "angular", "vue",
+        "django", "flask", "spring boot", "ruby on rails", "php", "laravel", "go", "rust",
+        "swift", "kotlin", "tensorflow", "pytorch", "pandas", "numpy", "scikit-learn"
+    ]
+    extracted_skills_list = set()
+    for s in standard_skills_db:
+        if s == "go":
+            if re.search(r'\bgo\b', text_lower): extracted_skills_list.add("Go")
+        elif s == "java":
+            if re.search(r'\bjava\b', text_lower): extracted_skills_list.add("Java")
+        elif s == "c++":
+            if "c++" in text_lower: extracted_skills_list.add("C++")
+        elif s == "c#":
+            if "c#" in text_lower: extracted_skills_list.add("C#")
+        elif s in text_lower:
+            extracted_skills_list.add(s.title())
+
     return {
         "suggested_job_title": suggested_job_title,
         "education": education,
@@ -149,5 +183,7 @@ def parse_resume(text: str, target_role_skills: list = None):
         "domain_match": domain_match,
         "raw_years_found": experience_years,
         "missing_skills": missing_skills,
-        "raw_match_ratio": match_ratio
+        "raw_match_ratio": match_ratio,
+        "extracted_projects": list(set(extracted_projects)),
+        "extracted_skills": list(extracted_skills_list)
     }

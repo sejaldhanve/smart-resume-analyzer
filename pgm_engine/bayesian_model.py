@@ -1,4 +1,3 @@
-from pgmpy.models import BayesianNetwork
 import warnings
 import pandas as pd
 from pgmpy.estimators import MaximumLikelihoodEstimator, BayesianEstimator
@@ -7,7 +6,9 @@ import os
 
 try:
     from pgmpy.models import DiscreteBayesianNetwork
+    BayesianNetwork = DiscreteBayesianNetwork
 except ImportError:
+    from pgmpy.models import BayesianNetwork
     DiscreteBayesianNetwork = BayesianNetwork
 
 

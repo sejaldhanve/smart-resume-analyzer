@@ -1,0 +1,5 @@
+/* We will use generic CSS to style App-specific layouts if needed */
+.app-container {
+  display: flex;
+  min-height: 100vh;
+}
